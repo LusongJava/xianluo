@@ -93,10 +93,26 @@
           </template>
         </el-table-column>
         <el-table-column prop="createdAt" label="下单时间" width="180" />
-        <el-table-column label="操作" width="100" fixed="right">
+        <el-table-column label="操作" width="230" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" size="small" @click="handleViewDetail(row)">
               详情
+            </el-button>
+            <el-button
+              v-if="canCancel(row.status)"
+              type="warning"
+              size="small"
+              @click="handleCancel(row)"
+            >
+              取消
+            </el-button>
+            <el-button
+              v-if="canRefund(row)"
+              type="danger"
+              size="small"
+              @click="openRefundDialog(row)"
+            >
+              退款
             </el-button>
           </template>
         </el-table-column>
@@ -144,12 +160,47 @@
         </el-descriptions-item>
       </el-descriptions>
     </el-dialog>
+
+    <!-- 退款弹窗 -->
+    <el-dialog v-model="refundVisible" title="订单退款" width="460">
+      <el-form :model="refundForm" label-width="90px">
+        <el-form-item label="订单号">
+          <span>{{ refundForm.orderNo }}</span>
+        </el-form-item>
+        <el-form-item label="实付金额">
+          <span>¥{{ refundForm.payAmount }}</span>
+        </el-form-item>
+        <el-form-item label="退款金额">
+          <el-input-number
+            v-model="refundForm.refundAmount"
+            :min="0.01"
+            :max="Number(refundForm.payAmount)"
+            :precision="2"
+            :step="1"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="退款原因">
+          <el-input
+            v-model="refundForm.reason"
+            type="textarea"
+            :rows="3"
+            placeholder="请输入退款原因"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="refundVisible = false">取消</el-button>
+        <el-button type="primary" :loading="refundLoading" @click="handleRefund">确认退款</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
-import { getOrderList, getOrderDetail, getOrderStats } from '../../api/admin'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { getOrderList, getOrderDetail, getOrderStats, cancelOrder, refundOrder } from '../../api/admin'
 
 const loading = ref(false)
 const orderList = ref<any[]>([])
@@ -159,6 +210,15 @@ const dateRange = ref<string[]>([])
 
 const detailVisible = ref(false)
 const currentOrder = ref<any>({})
+
+const refundVisible = ref(false)
+const refundLoading = ref(false)
+const refundForm = reactive({
+  orderNo: '',
+  payAmount: 0 as number | string,
+  refundAmount: 0,
+  reason: ''
+})
 
 const searchParams = reactive({
   keyword: '',
@@ -212,6 +272,62 @@ const handleViewDetail = async (row: any) => {
     detailVisible.value = true
   } catch (error) {
     console.error('获取订单详情失败:', error)
+  }
+}
+
+// 可取消的状态：待支付/待接单/已接单/技师出发/服务中
+const canCancel = (status: number) => [0, 1, 2, 3, 4].includes(status)
+
+// 可退款：已支付（payTime 存在）且未处于退款中/已退款
+const canRefund = (row: any) => !!row.payTime && [1, 2, 3, 4, 5, 6, 7].includes(row.status)
+
+const handleCancel = (row: any) => {
+  ElMessageBox.prompt('请输入取消原因', '取消订单', {
+    confirmButtonText: '确认取消',
+    cancelButtonText: '返回',
+    inputPlaceholder: '取消原因（选填）',
+    type: 'warning'
+  })
+    .then(async ({ value }) => {
+      try {
+        await cancelOrder(row.orderNo, value || '管理员取消')
+        ElMessage.success('订单已取消')
+        handleSearch()
+        loadStats()
+      } catch (error: any) {
+        ElMessage.error(error?.response?.data?.message || '取消失败')
+      }
+    })
+    .catch(() => {})
+}
+
+const openRefundDialog = (row: any) => {
+  refundForm.orderNo = row.orderNo
+  refundForm.payAmount = row.payAmount
+  refundForm.refundAmount = Number(row.payAmount)
+  refundForm.reason = ''
+  refundVisible.value = true
+}
+
+const handleRefund = async () => {
+  if (!refundForm.refundAmount || refundForm.refundAmount <= 0) {
+    ElMessage.warning('请输入有效的退款金额')
+    return
+  }
+  refundLoading.value = true
+  try {
+    await refundOrder(refundForm.orderNo, {
+      reason: refundForm.reason || '管理员退款',
+      refundAmount: refundForm.refundAmount
+    })
+    ElMessage.success('退款成功')
+    refundVisible.value = false
+    handleSearch()
+    loadStats()
+  } catch (error: any) {
+    ElMessage.error(error?.response?.data?.message || '退款失败')
+  } finally {
+    refundLoading.value = false
   }
 }
 

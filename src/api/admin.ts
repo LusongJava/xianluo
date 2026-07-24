@@ -94,6 +94,14 @@ export function updateOrderStatus(orderNo: string, status: number, adminRemark?:
   return request.put(`/admin/orders/${orderNo}/status`, { status, adminRemark })
 }
 
+export function cancelOrder(orderNo: string, reason?: string) {
+  return request.put(`/admin/orders/${orderNo}/cancel`, { reason })
+}
+
+export function refundOrder(orderNo: string, data: { reason?: string; refundAmount?: number }) {
+  return request.put(`/admin/orders/${orderNo}/refund`, data)
+}
+
 // 服务管理
 export function getCategoryList() {
   return request.get('/admin/services/categories')
