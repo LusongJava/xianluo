@@ -1,0 +1,16 @@
+schema_version: 1
+module_path: ""
+title: Vue 3 + Vite 管理后台项目根
+scope:
+    - README.md
+    - .gitignore
+    - index.html
+    - package.json
+    - package-lock.json
+    - tsconfig.app.json
+    - tsconfig.json
+    - tsconfig.node.json
+    - vite.config.ts
+source_files: []
+depends_on: []
+related_to: []
